@@ -61,12 +61,14 @@ function termini(s) {
   return [...new Set(out)].slice(0, 8);
 }
 
+/* Наличностите в Мистрал НЕ отговарят на действителността (Димо, 24.12) —
+   затова гледаме само движенията: дошла ли е доставка и продава ли се. */
+function ime(r) { return r.term.replace(/^\^|!$/g, '').replace(/%3%6/g, ' 3,6%').replace(/%2%/g, ' 2%').replace(/%/g, ' ').replace(/\s+/g, ' ').trim(); }
 function kratko(r) {
-  if (!r.artikuli) return `${r.term.replace(/^\^|!$/g, '').replace(/%/g, ' ')}: няма такъв артикул в обекта`;
-  const t = r.term.replace(/^\^|!$/g, '').replace(/%/g, ' ');
-  const d = r.dostaveno ? `доставено ${+r.dostaveno.toFixed(2)}${r.posledna_dostavka ? ' на ' + r.posledna_dostavka.slice(8, 10) + '.' + r.posledna_dostavka.slice(5, 7) : ''}` : 'няма доставка';
-  const n = r.minus && !r.nalichnost ? 'наличността в Мистрал е на минус (доставките не се завеждат?)' : `налично ${+(r.nalichnost || 0).toFixed(2)}`;
-  return `${t}: ${d}, продадено ${+(r.prodadeno || 0).toFixed(2)}, ${n}`;
+  if (!r.artikuli) return `${ime(r)}: няма такъв артикул в обекта`;
+  const d = r.dostaveno ? `доставено ${+r.dostaveno.toFixed(2)}${r.posledna_dostavka ? ' на ' + r.posledna_dostavka.slice(8, 10) + '.' + r.posledna_dostavka.slice(5, 7) : ''}` : 'няма заведена доставка';
+  const p = r.prodadeno ? `продадено ${+r.prodadeno.toFixed(2)}` : 'не се продава';
+  return `${ime(r)}: ${d}, ${p}`;
 }
 
 function buildStoka({ mongoose, mm }) {
@@ -91,8 +93,9 @@ function buildStoka({ mongoose, mm }) {
           posledna_dostavka: x.posledna_dostavka || null, artikuli: (x.articles || []).length, minus: !!x.minus, note: x.note || null,
           imena: (x.articles || []).slice(0, 6).map(a => `${a.name} (${+(a.nalichnost || 0).toFixed(2)})`) }));
         if (!r.loc) { await ObSignal.updateOne({ _id: s._id }, { $set: { stoka: { proverenoAt: new Date(), termini: t, note: 'обектът не е намерен в Мистрал', kratko: 'обектът не е намерен в Мистрал' } } }); continue; }
-        // „без доставка“ само ако Мистрал наистина води стоката (не е на минус) и я няма
-        const nyama = rez.length && rez.every(x => x.artikuli && !x.dostaveno && x.nalichnost <= 0 && !x.minus);
+        // 🔴 „няма доставка и не се продава“ — от следващия ден след сигнала нататък
+        const dnes = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' });
+        const nyama = dnes > s.parvo && rez.length && rez.every(x => x.artikuli && !x.dostaveno && !x.prodadeno);
         if (nyama) bezDostavka++;
         const sega = rez.map(kratko).join(' · ');
         const prev = s.stoka && s.stoka.kratko;
