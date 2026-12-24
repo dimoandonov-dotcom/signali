@@ -82,7 +82,8 @@ function buildStoka({ mongoose, mm }) {
       try {
         const r = await mm(`/signal/stoka?store=${encodeURIComponent(store)}&terms=${encodeURIComponent(t.join(','))}&since=${s.parvo}`);
         const rez = (r.terms || []).map(x => ({ term: x.term, dostaveno: x.dostaveno || 0, prodadeno: x.prodadeno || 0, nalichnost: x.nalichnost || 0,
-          posledna_dostavka: x.posledna_dostavka || null, artikuli: (x.articles || []).length, minus: !!x.minus, note: x.note || null }));
+          posledna_dostavka: x.posledna_dostavka || null, artikuli: (x.articles || []).length, minus: !!x.minus, note: x.note || null,
+          imena: (x.articles || []).slice(0, 6).map(a => `${a.name} (${+(a.nalichnost || 0).toFixed(2)})`) }));
         if (!r.loc) { await ObSignal.updateOne({ _id: s._id }, { $set: { stoka: { proverenoAt: new Date(), termini: t, note: 'обектът не е намерен в Мистрал', kratko: 'обектът не е намерен в Мистрал' } } }); continue; }
         // „без доставка“ само ако Мистрал наистина води стоката (не е на минус) и я няма
         const nyama = rez.length && rez.every(x => x.artikuli && !x.dostaveno && x.nalichnost <= 0 && !x.minus);
