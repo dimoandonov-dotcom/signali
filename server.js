@@ -442,6 +442,21 @@ setInterval(() => {
   }
 }, 60 * 1000);
 
+/* ---------------- СТОКАТА ПО СИГНАЛИТЕ ОТ ОБХОД (Димо, 24.12.2026) ----------------
+   Всяка вечер в 19:00 за всеки отворен сигнал „липсва стока“ питаме Мин Макс
+   (Мистрал): доставено ли е след сигнала, продадено, налично. Резултатът отива
+   в самия сигнал в Обход (поле stoka + ред в историята).                     */
+const stoka = require('./stoka').buildStoka({ mongoose, mm });
+let lastStoka = null;
+setInterval(() => {
+  const { date, hour } = sofiaParts();
+  if (hour === 19 && lastStoka !== date && MINMAX_API_KEY) {
+    lastStoka = date;
+    stoka.proveri().then(r => console.log('Стока по сигналите:', JSON.stringify(r)))
+      .catch(e => console.error('Стока по сигналите:', e.message));
+  }
+}, 60 * 1000);
+
 /* ---------------- ВХОД ---------------- */
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -471,6 +486,9 @@ app.get('/health', (req, res) => res.json({ ok: true, ai: !!ANTHROPIC_API_KEY, a
 app.use('/api', (req, res, next) => authed(req) ? next() : res.status(401).json({ error: 'Няма вход' }));
 
 /* ---------------- API ---------------- */
+// провери стоката по сигналите сега (вместо да се чака 19:00)
+app.post('/api/stoka/run', wrap(async (req, res) => res.json(await stoka.proveri())));
+
 // Сутрешен доклад (последният или за дата)
 app.get('/api/report', wrap(async (req, res) => {
   const q = req.query.date ? { date: req.query.date } : {};
