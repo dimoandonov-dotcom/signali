@@ -443,14 +443,15 @@ setInterval(() => {
 }, 60 * 1000);
 
 /* ---------------- СТОКАТА ПО СИГНАЛИТЕ ОТ ОБХОД (Димо, 24.12.2026) ----------------
-   Всяка вечер в 19:00 за всеки отворен сигнал „липсва стока“ питаме Мин Макс
+   Всеки ден в 11:30 (след обхода) за всеки отворен сигнал „липсва стока“ питаме Мин Макс
    (Мистрал): доставено ли е след сигнала, продадено, налично. Резултатът отива
    в самия сигнал в Обход (поле stoka + ред в историята).                     */
 const stoka = require('./stoka').buildStoka({ mongoose, mm });
 let lastStoka = null;
 setInterval(() => {
-  const { date, hour } = sofiaParts();
-  if (hour === 19 && lastStoka !== date && MINMAX_API_KEY) {
+  const { date, hour, minute } = sofiaParts();
+  // 11:30 — обходът свършва най-късно в 11:00 (Димо, 24.12); ако сървърът тръгне по-късно, пуска веднага
+  if ((hour > 11 || (hour === 11 && minute >= 30)) && lastStoka !== date && MINMAX_API_KEY) {
     lastStoka = date;
     stoka.proveri().then(r => console.log('Стока по сигналите:', JSON.stringify(r)))
       .catch(e => console.error('Стока по сигналите:', e.message));
