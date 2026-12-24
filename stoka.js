@@ -20,8 +20,8 @@ const TERMINI = [
   [/яйц/i, ['ЯЙЦА']],
   [/олио/i, ['ОЛИО']],
   [/демеа/i, ['ДЕМЕА']], [/типов/i, ['ТИПОВ']], [/специалн/i, ['ХЛЯБ']], [/хляб/i, ['ХЛЯБ']],
-  [/зел[еи](?![а-я])|зелето/i, ['ЗЕЛЕ']], [/картоф/i, ['КАРТОФ']], [/домат/i, ['ДОМАТ']],
-  [/краставиц/i, ['КРАСТАВИЦ']], [/(^|[^а-я])лук/i, ['ЛУК']], [/чесън/i, ['ЧЕСЪН']], [/морков/i, ['МОРКОВ']],
+  [/зел[еи](?![а-я])|зелето/i, ['ЗЕЛЕ!']], [/картоф/i, ['КАРТОФ']], [/домат/i, ['ДОМАТ']],
+  [/краставиц/i, ['КРАСТАВИЦ']], [/(^|[^а-я])лук(?!анк)/i, ['ЛУК!']], [/чесън/i, ['ЧЕСЪН']], [/морков/i, ['МОРКОВ']],
   [/банан/i, ['БАНАН']], [/портокал/i, ['ПОРТОКАЛ']], [/лют[аи]\s*чуш|чушк/i, ['ЧУШК']], [/салат/i, ['САЛАТ']],
   [/лимон/i, ['ЛИМОН']], [/ябълк/i, ['ЯБЪЛК']], [/мандарин/i, ['МАНДАРИН']],
   [/суджук/i, ['СУДЖУК']], [/петрохан/i, ['ПЕТРОХАН']], [/еклер/i, ['ЕКЛЕР']],
@@ -56,9 +56,11 @@ function termini(s) {
 }
 
 function kratko(r) {
-  if (!r.artikuli) return `${r.term}: няма такъв артикул в обекта`;
+  if (!r.artikuli) return `${r.term.replace(/!$/, '')}: няма такъв артикул в обекта`;
+  const t = r.term.replace(/!$/, '');
   const d = r.dostaveno ? `доставено ${+r.dostaveno.toFixed(2)}${r.posledna_dostavka ? ' на ' + r.posledna_dostavka.slice(8, 10) + '.' + r.posledna_dostavka.slice(5, 7) : ''}` : 'няма доставка';
-  return `${r.term}: ${d}, продадено ${+(r.prodadeno || 0).toFixed(2)}, налично ${+(r.nalichnost || 0).toFixed(2)}`;
+  const n = r.minus && !r.nalichnost ? 'наличността в Мистрал е на минус (доставките не се завеждат?)' : `налично ${+(r.nalichnost || 0).toFixed(2)}`;
+  return `${t}: ${d}, продадено ${+(r.prodadeno || 0).toFixed(2)}, ${n}`;
 }
 
 function buildStoka({ mongoose, mm }) {
@@ -80,8 +82,10 @@ function buildStoka({ mongoose, mm }) {
       try {
         const r = await mm(`/signal/stoka?store=${encodeURIComponent(store)}&terms=${encodeURIComponent(t.join(','))}&since=${s.parvo}`);
         const rez = (r.terms || []).map(x => ({ term: x.term, dostaveno: x.dostaveno || 0, prodadeno: x.prodadeno || 0, nalichnost: x.nalichnost || 0,
-          posledna_dostavka: x.posledna_dostavka || null, artikuli: (x.articles || []).length, note: x.note || null }));
-        const nyama = rez.length && rez.every(x => x.artikuli && !x.dostaveno && x.nalichnost <= 0);
+          posledna_dostavka: x.posledna_dostavka || null, artikuli: (x.articles || []).length, minus: !!x.minus, note: x.note || null }));
+        if (!r.loc) { await ObSignal.updateOne({ _id: s._id }, { $set: { stoka: { proverenoAt: new Date(), termini: t, note: 'обектът не е намерен в Мистрал', kratko: 'обектът не е намерен в Мистрал' } } }); continue; }
+        // „без доставка“ само ако Мистрал наистина води стоката (не е на минус) и я няма
+        const nyama = rez.length && rez.every(x => x.artikuli && !x.dostaveno && x.nalichnost <= 0 && !x.minus);
         if (nyama) bezDostavka++;
         const sega = rez.map(kratko).join(' · ');
         const prev = s.stoka && s.stoka.kratko;
